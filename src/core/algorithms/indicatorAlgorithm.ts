@@ -1,20 +1,14 @@
 import { getIndicatorOffset } from '../config/constants';
-import { normalizeAngle } from '../config/utils';
 
-export const shouldTriggerIndicator = (
-  rotation: number,
-  lastRotation: number,
-  sectorsLength: number
-): boolean => {
-  const currentRounded = Math.round(rotation);
-  const tolerance = currentRounded - lastRotation;
-  
-  if (tolerance <= 0) return false;
-  
+/**
+ * Counts the sector boundaries (sticks) that have passed the indicator at a given wheel rotation.
+ *
+ * While the wheel turns clockwise this value increases by exactly one each time a stick
+ * crosses the indicator, so comparing it between animation frames tells whether the
+ * indicator should "tick". It works on raw (unrounded) angles and is independent of where
+ * the spin started.
+ */
+export const getBoundaryCrossingIndex = (rotation: number, sectorsLength: number): number => {
   const degreesPerSector = 360 / sectorsLength;
-  const offset = getIndicatorOffset();
-  const adjustedRotation = currentRounded - offset;
-  const normalizedRotation = normalizeAngle(adjustedRotation);
-  
-  return normalizedRotation % degreesPerSector <= tolerance;
+  return Math.floor((rotation - getIndicatorOffset()) / degreesPerSector);
 };

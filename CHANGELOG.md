@@ -2,8 +2,67 @@
 
 All notable changes to this project will be documented in this file.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [1.2.0] - 2026-11-06
+
+This release has no breaking changes. The public API, the import paths, the names of the existing
+files in `dist/` and the look of the wheel are unchanged.
+
+### Added
+
+- React 19 support (`peerDependencies`: `react` / `react-dom` `^18.0.0 || ^19.0.0`)
+- `wheelColors` accepts any number of colors (and readonly arrays). With two colors, the first and
+  the last sector get the same color when the sector count is odd; another number of colors can
+  avoid it (see "Colors" in the README)
+- Prefixed CSS class names on the parts of the wheel (`prize-wheel__wheel`, `prize-wheel__sector`,
+  `prize-wheel__indicator`, ...) as stable styling hooks
+- Console warnings (`[PrizeWheel] ...`, logged once each) for configuration problems the wheel can
+  recover from: duplicate sector ids, negative or non-finite probabilities, fractional, negative or
+  non-finite `minSpins` / `maxSpins`, non-finite `duration`, empty `wheelColors`
+- JSDoc for every prop and type, shown in editor IntelliSense
+- Separate type declarations for CommonJS consumers (`dist/index.d.cts`) and a `./package.json` export
+- `sideEffects` field so bundlers can tree-shake the package
+- `CHANGELOG.md` is now included in the npm package
+- Test suite (Vitest + Testing Library) and GitHub Actions CI (Node 22 / 24 / 26 and React 18)
+
+### Changed
+
+- GSAP is no longer bundled into the package. It is imported from the `gsap` dependency, which
+  shrinks the ESM build from 109 KB to 12 KB and avoids shipping two copies of GSAP to apps that
+  also use it
+- `ref.current.isSpinning` now updates as soon as a spin starts or ends instead of after the next
+  re-render
+- `onSpinStart` / `onSpinEnd` always call the latest callback passed as a prop, even if it changes
+  during a spin
+- If the `sectors` prop changes during a spin, the wheel finishes the spin with the sectors it started
+  with and shows the new sectors when it stops. The visual result always matches the reported winner
+- The stylesheet only targets `prize-wheel` prefixed class names. It no longer applies global `.wheel`
+  and `.active` rules to elements of the host application
+- Development tooling: Vite 8, TypeScript 6, ESLint 10 (flat config), Vitest 5
+
+### Deprecated
+
+- Unprefixed class names (`wheel`, `frame`, `sticks`, `sectors`, `middle`, `wheelMiddle`, `active`,
+  `winIndicator`). They are still rendered next to the new ones and will be removed in 2.0.0
+
+### Fixed
+
+- Fractional `minSpins` / `maxSpins` (for example `2.5`) could stop the wheel on a different sector
+  than the one reported in `onSpinEnd`. Full turns are now always whole numbers
+- A sector with `probability: 0` could still be selected in rare floating-point edge cases
+- Negative and non-finite (for example `NaN`) probabilities distorted the random selection. They are
+  now treated as `0`
+- Calling `spin()` twice in the same tick restarted the animation and fired `onSpinStart` twice
+- The win indicator could tick while no peg was passing it, for example on the first frame of every
+  spin after the first one
+- Calling `spin()` before the wheel was mounted could leave the component stuck in the spinning state
+- Demo: setting Min Spins above Max Spins crashed the page
+- Demo: the wheel moved down when the result appeared, changing the sector count discarded edited
+  labels and weights, and the settings were not fully usable with a keyboard or screen reader
+- README: the default `probability` is `1` (it was documented as `10`), and `spin(winningSectorId)` is
+  now documented
 
 ## [1.1.0] - 2026-03-04
 
@@ -22,13 +81,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed potential animation conflict when spin is triggered during an active spin (previous timeline is now killed)
 - Consolidated duplicate `onComplete` callbacks (timeline-level and tween-level) into a single handler
 
-## [1.0.2] - 2024-11-27
+## [1.0.2] - 2025-11-27
 
 ### Fixed
 
 - Fixed wheel rotation wobble issue with odd-numbered sectors
 
-## [1.0.1] - 2024-11-05
+## [1.0.1] - 2025-11-05
 
 ### Fixed
 
@@ -36,18 +95,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed import paths in all code examples
 - Added missing CSS import in documentation examples
 
-## [1.0.0] - 2024-11-04
+## [1.0.0] - 2025-11-04
 
 ### Added
 
 - Initial release of React Prize Wheel component
-- Customizable prize wheel with 30+ configuration props
+- Customizable prize wheel with 20+ configuration props
 - Probability-based winning system with weighted random selection
 - Smooth GSAP-powered animations with configurable duration
 - TypeScript support with full type definitions
 - Ref API for programmatic control (spin method and isSpinning state)
 - Event callbacks (onSpinStart, onSpinEnd)
-- Comprehensive color customization (10 color props)
+- Comprehensive color customization (9 color props)
 - Shadow customization (3 shadow colors with opacity control)
 - Border and text styling options
 - Responsive SVG-based rendering

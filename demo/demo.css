@@ -150,6 +150,22 @@
   border-radius: 4px;
 }
 
+.section-description code {
+  font-size: 11px;
+  color: #666;
+}
+
+.winner-select {
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid #e5e5e5;
+  border-radius: 6px;
+  font-size: 13px;
+  background: #fff;
+  color: #111;
+  cursor: pointer;
+}
+
 /* ── Sector Items ── */
 
 .sector-item {
@@ -281,17 +297,27 @@
 
 /* ── Winner Banner ── */
 
+/* Reserves the banner's space at all times so the wheel never moves */
+.result-slot {
+  height: 38px;
+  margin-bottom: 20px;
+  display: flex;
+  justify-content: center;
+  max-width: 100%;
+  flex-shrink: 0;
+}
+
 .winner-banner {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 16px;
+  height: 100%;
+  max-width: 100%;
+  padding: 0 16px;
   background: #fff;
   border: 1px solid #e5e5e5;
   border-radius: 8px;
-  margin-bottom: 20px;
   animation: bannerIn 0.3s ease;
-  flex-shrink: 0;
 }
 
 @keyframes bannerIn {
@@ -317,11 +343,16 @@
   font-size: 14px;
   font-weight: 600;
   color: #111;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
 }
 
 .winner-id {
   font-size: 12px;
   color: #999;
+  flex-shrink: 0;
 }
 
 /* ── Wheel ── */
@@ -363,6 +394,24 @@
   cursor: not-allowed;
 }
 
+/* ── Keyboard Focus ── */
+
+.setting-item input[type="range"]:focus-visible,
+.setting-item input[type="color"]:focus-visible,
+.winner-select:focus-visible,
+.spin-button:focus-visible,
+.settings-toggle:focus-visible,
+.sidebar-close:focus-visible,
+.header a:focus-visible {
+  outline: 2px solid #111;
+  outline-offset: 3px;
+}
+
+.setting-item input[type="range"]:focus-visible {
+  outline-offset: 6px;
+  border-radius: 1px;
+}
+
 /* ── Scrollbar ── */
 
 .sidebar-content::-webkit-scrollbar {
@@ -392,12 +441,18 @@
     width: 360px;
     max-width: 85vw;
     transform: translateX(-100%);
-    transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    /* Hidden after the slide-out so its inputs leave the tab order */
+    visibility: hidden;
+    transition:
+      transform 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+      visibility 0s linear 0.3s;
     box-shadow: none;
   }
 
   .sidebar--open {
     transform: translateX(0);
+    visibility: visible;
+    transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     box-shadow: 8px 0 24px rgba(0, 0, 0, 0.06);
   }
 
@@ -453,9 +508,13 @@
     max-width: 300px;
   }
 
-  .winner-banner {
-    padding: 6px 14px;
+  .result-slot {
+    height: 34px;
     margin-bottom: 12px;
+  }
+
+  .winner-banner {
+    padding: 0 14px;
   }
 
   .winner-label {

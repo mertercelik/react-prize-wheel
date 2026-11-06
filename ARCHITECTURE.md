@@ -12,204 +12,230 @@ react-prize-wheel/
 ├── src/
 │   ├── components/
 │   │   ├── PrizeWheel/
-│   │   │   ├── PrizeWheel.tsx       # Main component
-│   │   │   ├── PrizeWheel.css       # Component styles
-│   │   │   └── index.ts             # Component export
+│   │   │   ├── PrizeWheel.tsx          # Component: props, ref API, spin lifecycle, SVG markup
+│   │   │   ├── PrizeWheel.css          # Component styles (prefixed class names only)
+│   │   │   └── index.ts
 │   │   └── generators/
-│   │       └── sectorGenerator.tsx  # SVG path generation
+│   │       └── sectorGenerator.tsx     # Sector paths, text and pegs
 │   ├── core/
 │   │   ├── algorithms/
-│   │   │   ├── probabilitySelector.ts  # Winning sector selection
-│   │   │   ├── wheelAlgorithm.ts       # Rotation calculations
-│   │   │   └── indicatorAlgorithm.ts   # Indicator trigger logic
+│   │   │   ├── probabilitySelector.ts  # Weighted random selection
+│   │   │   ├── wheelAlgorithm.ts       # Landing rotation, sector under the indicator
+│   │   │   └── indicatorAlgorithm.ts   # When the indicator ticks
 │   │   ├── animations/
-│   │   │   └── index.ts                # GSAP animation setup
+│   │   │   └── index.ts                # GSAP timeline of the indicator tick
 │   │   └── config/
-│   │       ├── constants.ts            # Configuration constants
-│   │       └── utils.ts                # Utility functions
+│   │       ├── constants.ts            # Geometry constants and prop defaults
+│   │       ├── utils.ts                # Angle and spin range helpers
+│   │       └── validation.ts           # Prop errors and warnings
 │   ├── hooks/
-│   │   └── useWheelAnimation.ts     # Animation hook
+│   │   └── useWheelAnimation.ts        # Owns the GSAP animations
 │   ├── types/
-│   │   └── index.ts                 # TypeScript definitions
-│   └── index.ts                     # Library entry point
-├── demo/
-│   ├── App.tsx                      # Demo application
-│   ├── demo.css                     # Demo styles
-│   └── main.tsx                     # Demo entry point
-└── dist/                            # Build output
-    ├── index.js                     # ESM bundle
-    ├── index.cjs                    # CommonJS bundle
-    ├── index.d.ts                   # TypeScript definitions
-    └── style.css                    # Compiled styles
+│   │   └── index.ts                    # Public types (Sector, PrizeWheelProps, PrizeWheelRef)
+│   └── index.ts                        # Package entry point
+├── tests/                              # Vitest test suite (tests/package: built package)
+├── demo/                               # Demo app (npm run dev)
+├── docs/                               # Built demo, served by GitHub Pages
+└── dist/                               # Library build output (published to npm)
+    ├── index.js                        # ESM bundle
+    ├── index.cjs                       # CommonJS bundle
+    ├── index.d.ts                      # Types for ESM consumers
+    ├── index.d.cts                     # Types for CommonJS consumers
+    └── style.css                       # Component styles
 ```
 
-## Core Concepts
+The package entry point only exports `PrizeWheel` and the types `Sector`, `PrizeWheelProps` and
+`PrizeWheelRef`. Everything else is internal.
 
-### Component Architecture
+## Layers
 
-The PrizeWheel component follows a modular architecture with clear separation of concerns:
+1. **Component** (`PrizeWheel.tsx`): reads props, validates them, exposes the ref API, runs the
+   spin lifecycle and renders the SVG.
+2. **Generation** (`generators/`): pure functions that turn sectors into SVG elements.
+3. **Animation** (`hooks/useWheelAnimation.ts`, `core/animations/`): the only code that talks to GSAP.
+4. **Logic** (`core/algorithms/`, `core/config/`): plain functions without React or GSAP, unit
+   tested in isolation.
 
-1. **Presentation Layer** (`PrizeWheel.tsx`)
-   - Renders SVG wheel structure
-   - Manages component state
-   - Handles user interactions
-   - Exposes ref API
+## Geometry
 
-2. **Logic Layer** (`core/`)
-   - Probability calculations
-   - Rotation algorithms
-   - Animation timing
-   - Utility functions
+The SVG `viewBox` is `0 0 730 730` and the wheel center is `(365, 365)`. Angles follow SVG
+conventions: 0° points to 3 o'clock and angles grow clockwise (the y axis points down), so a
+positive GSAP `rotation` turns the wheel clockwise.
 
-3. **Generation Layer** (`generators/`)
-   - SVG path generation
-   - Sector positioning
-   - Text placement
-   - Visual elements
+| Constant | Value | Meaning |
+|----------|-------|---------|
+| `FIRST_SECTOR_START` | `-90°` | Sector 0 starts at 12 o'clock, the next sectors follow clockwise |
+| `INDICATOR_ANGLE` | `-31°` | Angle the tip of the win indicator points at (about 2 o'clock) |
+| `SAFE_ZONE` | `2°` | Minimum distance between the landing point and a sector edge |
 
-### Animation System
+Sector `i` of `n` covers the angles `FIRST_SECTOR_START + i·d` to `FIRST_SECTOR_START + (i+1)·d`,
+where `d = 360 / n`. The pegs (sticks) sit on the sector edges.
 
-The component uses GSAP for smooth, performant animations:
+When the wheel is rotated by `R`, a point drawn at angle `θ` appears at `θ + R`. The point under the
+indicator is therefore at angle `INDICATOR_ANGLE − R` on the wheel (`getSectorIndexAtRotation`).
 
-```
-User Click → Winner Resolution → Rotation Calculation → GSAP Animation → Callback
-```
+The wheel group contains an invisible circle of radius 360 so that its bounding box is always
+centered on `(365, 365)`. GSAP rotates around the bounding box center (`transformOrigin: 50% 50%`),
+so this keeps the rotation centered for every sector count.
 
-1. **Winner Resolution**: Either backend-determined (via `winningSectorId`) or client-side weighted random selection
-2. **Rotation Calculation**: Determines final rotation angle to land on selected sector
-3. **Animation**: GSAP handles smooth easing and rotation
-4. **Indicator Animation**: Synchronized bounce effect during spin
-
-### State Management
-
-The component maintains minimal internal state:
-
-- `isSpinning`: Boolean flag for spin status
-- Animation refs: GSAP timeline references (killed on new spin and unmount)
-- Wheel ref: DOM reference for rotation
-
-External state is managed through:
-- Props: Configuration and callbacks
-- Ref API: Programmatic control (`spin(winningSectorId?)`, `isSpinning`)
-
-### Probability Algorithm
-
-The probability system uses weighted random selection with safeguards:
-
-```typescript
-totalWeight = sum(sector.probability ?? 1)
-
-if totalWeight <= 0:
-  return uniformRandom(sectors)
-
-random = Math.random() * totalWeight
-
-for each sector:
-  random -= sector.probability ?? 1
-  if random <= 0:
-    return sector
-```
-
-- Sectors without an explicit probability default to `1`
-- If all probabilities are zero, falls back to uniform random selection
-- Supports `probability: 0` to exclude a sector from selection
-
-### Rotation Calculation
-
-The wheel rotation is calculated to ensure the selected sector lands at the indicator:
-
-```typescript
-sectorAngle = (360 / sectorCount) * sectorIndex
-randomSpins = random(minSpins, maxSpins)
-finalRotation = (randomSpins * 360) + sectorAngle + offset
-```
-
-## Data Flow
+## Spin Lifecycle
 
 ```
-Props → Component → SVG Generation → Render
-  ↓
-User Action → Ref API (spin) → Winner Resolution → Animation Hook → GSAP
-  ↓                               ↑
-Animation Complete → Callback    Backend API (optional)
-  ↓
-External State
+ref.spin(id?)
+  │
+  ├─ already spinning, or wheel not mounted? ────► ignored
+  │
+  ├─ resolve the winner
+  │    id given and found  → that sector
+  │    id given, not found → console warning, then weighted random
+  │    no id               → selectWinningSector (weighted random)
+  │
+  ├─ calculateWheelRotation → target rotation
+  ├─ GSAP tween to the target rotation (power3.out, `duration` seconds)
+  │    onUpdate: tick the indicator each time a peg passes it
+  │
+  ├─ isSpinning = true, snapshot the sectors (rendered until the spin ends)
+  ├─ onSpinStart()
+  │
+  └─ tween complete
+       ├─ clear the snapshot, isSpinning = false
+       └─ onSpinEnd(winning sector)
 ```
 
-## Build System
+### State
 
-The project uses Vite for building:
+| State | Kind | Purpose |
+|-------|------|---------|
+| `isSpinningRef` | ref | Re-entrancy guard and value of `ref.current.isSpinning`. A ref (not state) so it is correct immediately, even for two `spin()` calls in the same tick |
+| `spinningSectors` | state | Sectors the running spin started with. Rendered instead of the `sectors` prop until the spin ends, so the visual result always matches `onSpinEnd` |
+| `callbacksRef` | ref | Latest `onSpinStart` / `onSpinEnd`, so a callback that changes during a spin is still called |
+| `spinTween`, `indicatorTimeline` | refs (hook) | GSAP animations, killed on unmount |
 
-1. **Development**: Hot module replacement for fast iteration
-2. **Production**: Optimized bundles with tree-shaking
-3. **TypeScript**: Type checking and declaration generation
-4. **CSS**: Bundled and minified styles
+The starting rotation of each spin is read from GSAP (`gsap.getProperty(wheel, 'rotation')`) instead
+of being tracked separately, so the calculation always starts from what is on screen.
 
-### Build Outputs
+## Algorithms
 
-- **ESM** (`index.js`): Modern module format for bundlers
-- **CommonJS** (`index.cjs`): Legacy format for Node.js
-- **TypeScript** (`index.d.ts`): Type definitions
-- **CSS** (`style.css`): Component styles
+### Weighted Random Selection (`probabilitySelector.ts`)
 
-## Performance Considerations
+```
+weight(sector) = sector.probability ?? 1, or 0 if negative / not finite
+total          = sum of weights
 
-1. **SVG Rendering**: Efficient path generation with minimal re-renders
-2. **Animation**: Hardware-accelerated transforms via GSAP
-3. **Memory**: Cleanup of animation timelines on unmount
-4. **Bundle Size**: Tree-shakeable exports, minimal dependencies
+if total is 0:
+  return a uniformly random sector
 
-## Extensibility
+r = random() × total                         // r ∈ [0, total)
+for each sector with weight > 0:
+  if r < weight: return sector
+  r -= weight
+return the last sector with weight > 0       // floating-point leftover only
+```
 
-The architecture supports easy extension:
+Zero-weight sectors are skipped entirely, so they can never be returned, not even when `random()`
+returns exactly 0 or rounding leaves a small remainder at the end.
 
-1. **Custom Algorithms**: Replace probability or rotation logic
-2. **Custom Animations**: Modify GSAP timelines
-3. **Custom Rendering**: Override SVG generation
-4. **Custom Styling**: CSS variables and props
+### Landing Rotation (`wheelAlgorithm.ts`)
 
-## Testing Strategy
+```
+d          = 360 / n
+center     = FIRST_SECTOR_START + i·d + d/2           // center of the winning sector i
+offset     = random in [−(d/2 − SAFE_ZONE), +(d/2 − SAFE_ZONE)]
+target     = normalize(center + offset)               // wheel angle that must end under the indicator
+needed     = normalize(INDICATOR_ANGLE − target)      // wheel rotation (mod 360) that achieves it
+delta      = normalize(needed − normalize(current))   // extra rotation in [0, 360)
+spins      = random integer in [minSpins, maxSpins]
+total      = current + spins·360 + delta
+```
 
-1. **Unit Tests**: Core algorithms and utilities
-2. **Component Tests**: React component behavior
-3. **Integration Tests**: Animation and user interactions
-4. **Type Tests**: TypeScript compilation
+`total ≡ needed (mod 360)`, so the wheel always stops with `target` under the indicator, and it
+always turns clockwise. `spins` must be a whole number, otherwise the remainder of the fractional
+turn would move the landing point to another sector. `normalizeSpinRange` therefore rounds
+`minSpins` up and `maxSpins` down, clamps negatives to 0 and replaces non-finite values with the
+defaults.
 
-## Browser Compatibility
+### Indicator Tick (`indicatorAlgorithm.ts`)
 
-The component targets modern browsers with:
+A peg is under the indicator when `R ≡ INDICATOR_ANGLE − FIRST_SECTOR_START (mod d)`. The number of
+pegs that have passed the indicator at rotation `R` is:
 
-- ES2020+ JavaScript features
-- CSS3 transforms and animations
-- SVG 1.1 support
-- GSAP 3.x compatibility
+```
+crossings(R) = floor((R − (INDICATOR_ANGLE − FIRST_SECTOR_START)) / d)
+```
 
-## Dependencies
+The hook stores `crossings(start)` when the spin starts and, on every animation frame, plays the
+indicator tick when `crossings(R)` increased. The tick animation only restarts once it is past 15%
+(`INDICATOR_PROGRESS_THRESHOLD`), so it stays readable when the wheel is fast.
 
-### Runtime Dependencies
+## Validation
 
-- **GSAP**: Animation library for smooth rotations
-- **React**: Component framework (peer dependency)
+`validation.ts` separates two kinds of problems:
 
-### Development Dependencies
+- **Errors** (`assertValidProps`): configurations the wheel cannot render or spin. They are thrown
+  during render with the same messages as in 1.1.0 (the sector count check exists since 1.0.0):
+  sector count outside 2–24, `minSpins > maxSpins`, `duration <= 0`.
+- **Warnings** (`getPropWarnings`): problems the wheel recovers from (duplicate ids, invalid
+  probabilities, fractional, negative or non-finite spin counts, non-finite duration, empty colors).
+  They are logged once per message from an effect, never during render.
 
-- **TypeScript**: Type safety and tooling
-- **Vite**: Build tool and dev server
-- **ESLint**: Code quality and consistency
+## Build
 
-## Security Considerations
+The library is built with Vite in library mode (`vite.config.ts`):
 
-1. **Input Validation**: Sector count (2-24), minSpins/maxSpins order, positive duration
-2. **Type Safety**: TypeScript prevents runtime errors
-3. **Backend-Determined Results**: Supports server-side winner selection via `spin(winningSectorId)` to prevent client-side manipulation
-4. **No Eval**: No dynamic code execution
+- **Formats**: ESM (`index.js`) and CommonJS (`index.cjs`), compiled to ES2020
+- **Externals**: `react`, `react-dom` and `gsap` are not bundled. `gsap` is a regular dependency
+  that the consumer's bundler resolves, so apps that also use GSAP ship it only once. The source
+  must import it as `import { gsap } from 'gsap'`: with the default import, the CommonJS build
+  receives the whole module object instead of `gsap` and crashes on mount
+  (`tests/package/bundle.test.ts` guards this)
+- **Types**: `vite-plugin-dts` bundles the declarations into one self-contained file, written as
+  `index.d.ts` (ESM) and `index.d.cts` (CommonJS). `package.json` `exports` points each condition to
+  the matching file
+- **CSS**: extracted to `style.css`, exported as `@mertercelik/react-prize-wheel/style.css`
+- **No `"use client"` banner**: bundlers such as Vite warn about module-level directives in every
+  consumer build, and the component is only useful inside a Client Component anyway (ref and
+  callbacks)
 
-## Future Enhancements
+The demo is built separately (`vite build --mode demo`) into `docs/` for GitHub Pages.
 
-Potential areas for expansion:
+`npm run check:package` runs [publint](https://publint.dev) and
+[Are the Types Wrong?](https://arethetypeswrong.github.io) on the packed tarball.
 
-1. **Accessibility**: Keyboard navigation (ARIA labels already implemented)
-2. **Themes**: Predefined color schemes
-3. **Sound Effects**: Audio feedback for spins
-4. **Mobile**: Touch gesture support
-5. **Analytics**: Event tracking hooks
+## Testing
+
+Tests live in `tests/` and run with Vitest and Testing Library in jsdom:
+
+| File | Covers |
+|------|--------|
+| `wheelAlgorithm.test.ts` | Every sector of every wheel size (2–24) lands under the indicator, safe zone, whole turns, extreme random values, geometry constants against the SVG |
+| `probabilitySelector.test.ts` | Distribution of the weights (seeded random), zero/negative/invalid probabilities, slice boundaries |
+| `indicatorAlgorithm.test.ts` | One tick per peg crossing, compared with a brute-force simulation |
+| `validation.test.ts` | Error messages, warnings, helpers |
+| `PrizeWheel.test.tsx` | Rendering, ref API, callbacks, forced winners, re-entrancy, spinning again from `onSpinEnd`, sector changes during a spin, unmount, StrictMode |
+| `package/bundle.test.ts` | The built files: `dist/index.cjs` loaded with `require()` and `dist/index.js` loaded with `import` both render and spin (run with `npm run test:dist` after a build) |
+
+The component tests check where the wheel stopped using only the rendered SVG paths and the final
+rotation, independently from the library's own angle math.
+
+CI (`.github/workflows/ci.yml`) runs lint, type checking, tests, both builds, the built-package
+tests and the package checks on Node 22, 24 and 26, and runs the type checks and tests again with
+React 18.
+
+## Compatibility Policy
+
+The project follows [Semantic Versioning](https://semver.org). The public API is:
+
+- The exports of the package entry point and their types
+- The props, their defaults and the ref API
+- The import paths `@mertercelik/react-prize-wheel` and `@mertercelik/react-prize-wheel/style.css`
+- The error messages listed above
+- The documented class names
+
+The unprefixed class names (`wheel`, `frame`, `sticks`, `sectors`, `middle`, `wheelMiddle`,
+`active`, `winIndicator`) are deprecated and will be removed in 2.0.0.
+
+## Possible Enhancements
+
+- Respect `prefers-reduced-motion` (opt-in)
+- Predefined themes
+- Sound effects

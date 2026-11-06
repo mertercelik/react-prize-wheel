@@ -1,3 +1,8 @@
+/*
+ * All selectors are prefixed with `prize-wheel` so the stylesheet never affects
+ * elements outside the component.
+ */
+
 .prize-wheel-container {
   display: flex;
   flex-direction: column;
@@ -11,10 +16,10 @@
   max-width: 100%;
 }
 
-.wheel {
+.prize-wheel__wheel {
   transform-origin: center;
 }
 
-.active {
+.prize-wheel__indicator {
   transform-origin: 65% 36%;
 }

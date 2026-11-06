@@ -1,4 +1,4 @@
-import gsap from 'gsap';
+import { gsap } from 'gsap';
 import { ANIMATION_CONFIG, WHEEL_CONSTANTS } from '../config/constants';
 
 export const createIndicatorAnimation = (element: SVGGElement): gsap.core.Timeline => {
