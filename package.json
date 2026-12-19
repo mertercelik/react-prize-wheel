@@ -1,7 +1,7 @@
 {
   "name": "@mertercelik/react-prize-wheel",
-  "version": "1.2.0",
-  "description": "A customizable and animated prize wheel component for React",
+  "version": "1.2.1",
+  "description": "A customizable, animated prize wheel component for React, written in TypeScript",
   "type": "module",
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
@@ -22,7 +22,8 @@
   },
   "files": [
     "dist",
-    "CHANGELOG.md"
+    "CHANGELOG.md",
+    "NOTICE"
   ],
   "sideEffects": [
     "**/*.css"
@@ -45,19 +46,14 @@
   },
   "keywords": [
     "react",
-    "wheel",
-    "prize",
+    "react-component",
+    "typescript",
     "prize-wheel",
     "wheel-of-fortune",
-    "fortune",
-    "spin",
-    "spinner",
-    "lucky",
-    "game",
-    "animation",
-    "gsap",
-    "svg",
-    "component"
+    "spin-wheel",
+    "lucky-wheel",
+    "gamification",
+    "gsap"
   ],
   "author": "Mert Ercelik (https://github.com/mertercelik)",
   "contributors": [
@@ -91,30 +87,31 @@
     "gsap": "^3.12.5"
   },
   "devDependencies": {
-    "@arethetypeswrong/cli": "^0.18.5",
+    "@arethetypeswrong/cli": "^0.18.6",
     "@eslint/js": "^10.0.1",
-    "@microsoft/api-extractor": "^7.60.1",
+    "@microsoft/api-extractor": "^7.61.1",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
-    "@types/node": "^26.6.6",
-    "@types/react": "^19.3.0",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.2.1",
-    "eslint": "^10.14.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "eslint": "^10.17.0",
     "eslint-plugin-react-hooks": "^7.1.1",
-    "eslint-plugin-react-refresh": "^0.5.7",
-    "globals": "^17.14.0",
-    "jsdom": "^31.0.0",
+    "eslint-plugin-react-refresh": "^0.5.8",
+    "globals": "^17.15.0",
+    "jsdom": "^31.3.0",
     "publint": "^0.3.25",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "typescript": "~6.0.3",
-    "typescript-eslint": "^8.72.1",
-    "vite": "^8.3.6",
+    "typescript-eslint": "^8.76.0",
+    "vite": "^8.4.4",
     "vite-plugin-dts": "^5.1.2",
-    "vitest": "^5.1.0"
+    "vitest": "^5.1.2"
   },
   "overrides": {
-    "minimatch": "^11.0.5"
+    "minimatch": "^11.0.18",
+    "semver": "^7.8.6"
   }
 }

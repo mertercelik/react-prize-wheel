@@ -5,6 +5,33 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.1] - 2026-12-19
+
+This release has no breaking changes.
+
+### Fixed
+
+- A wheel that starts spinning on mount (`spin()` called in an effect) never stopped in React
+  StrictMode, which is enabled in development by Vite and Next.js templates. This was a regression in
+  1.2.0
+- The wheel stayed in the spinning state forever when React's `<Activity>` hid it during a spin. The
+  spin now pauses and continues when the wheel is visible again
+- Using a state setter as ref (`ref={setWheel}`) crashed with "Maximum update depth exceeded". The ref
+  now keeps the same object between renders
+- `spin("3")` did not find a sector with the id `3` (and the other way around) and landed on a random
+  sector. Numbers and strings now match each other; an exact match still wins
+- Server rendering could cause a hydration mismatch warning, because JavaScript engines calculate the
+  last digits of the sector coordinates differently. Coordinates are now rounded to four decimals
+
+### Changed
+
+- `LICENSE` contains only the MIT license, so that tools can detect it, and the year is corrected to
+  2025. The notice for the wheel design by Soma Szoboszlai moved to the new `NOTICE` file, which is
+  included in the npm package
+- Updated the npm description and keywords
+- Updated the development dependencies, including security fixes (Vite, cross-spawn, minimatch, semver).
+  They are not part of the published package
+
 ## [1.2.0] - 2026-11-06
 
 This release has no breaking changes. The public API, the import paths, the names of the existing

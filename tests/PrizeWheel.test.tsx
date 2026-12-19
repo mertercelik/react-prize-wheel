@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
-import { createRef, StrictMode } from 'react';
+import * as React from 'react';
+import { createRef, StrictMode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { gsap } from 'gsap';
 import { PrizeWheel } from '../src';
 import type { PrizeWheelProps, PrizeWheelRef, Sector } from '../src';
@@ -182,6 +183,37 @@ describe('PrizeWheel', () => {
       }
     });
 
+    it('matches numeric ids sent as strings and the other way around', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const numeric = setup({ sectors: makeSectors(8) });
+      const text = setup({ sectors: makeSectors(8).map((sector) => ({ ...sector, id: String(sector.id) })) });
+      for (let id = 1; id <= 8; id++) {
+        numeric.spin(String(id));
+        finishSpin(numeric.container);
+        expect((numeric.onSpinEnd.mock.lastCall![0] as Sector).id).toBe(id);
+        expect(landedIndex(numeric.container)).toBe(id - 1);
+
+        text.spin(id);
+        finishSpin(text.container);
+        expect((text.onSpinEnd.mock.lastCall![0] as Sector).id).toBe(String(id));
+      }
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it('prefers an exact id match over a match with another type', () => {
+      const sectors: Sector[] = [
+        { id: '1', label: 'String' },
+        { id: 1, label: 'Number' },
+      ];
+      const { container, spin, onSpinEnd } = setup({ sectors });
+      spin(1);
+      finishSpin(container);
+      expect(onSpinEnd).toHaveBeenLastCalledWith(sectors[1]);
+      spin('1');
+      finishSpin(container);
+      expect(onSpinEnd).toHaveBeenLastCalledWith(sectors[0]);
+    });
+
     it('falls back to random selection for an unknown id', () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const { container, spin, onSpinEnd } = setup();
@@ -282,12 +314,127 @@ describe('PrizeWheel', () => {
       expect(landedIndex(container)).toBe(1);
     });
 
+    it.each([
+      { hook: 'useEffect', useMountEffect: useEffect, strict: false },
+      { hook: 'useEffect', useMountEffect: useEffect, strict: true },
+      { hook: 'useLayoutEffect', useMountEffect: useLayoutEffect, strict: false },
+      { hook: 'useLayoutEffect', useMountEffect: useLayoutEffect, strict: true },
+    ])('can be started on mount from $hook (StrictMode: $strict)', ({ useMountEffect, strict }) => {
+      const onSpinStart = vi.fn();
+      const onSpinEnd = vi.fn();
+      const handle = createRef<PrizeWheelRef>();
+      const AutoSpin = () => {
+        useMountEffect(() => handle.current!.spin(3), []);
+        return (
+          <PrizeWheel ref={handle} sectors={makeSectors(6)} onSpinStart={onSpinStart} onSpinEnd={onSpinEnd} />
+        );
+      };
+      const { container } = render(strict ? <StrictMode><AutoSpin /></StrictMode> : <AutoSpin />);
+
+      expect(handle.current!.isSpinning).toBe(true);
+      finishSpin(container);
+      expect(handle.current!.isSpinning).toBe(false);
+      expect(onSpinStart).toHaveBeenCalledTimes(1);
+      expect(onSpinEnd).toHaveBeenCalledTimes(1);
+      expect((onSpinEnd.mock.lastCall![0] as Sector).id).toBe(3);
+      expect(landedIndex(container)).toBe(2);
+
+      act(() => handle.current!.spin(5));
+      finishSpin(container);
+      expect(landedIndex(container)).toBe(4);
+    });
+
+    // <Activity> was added in React 19.2
+    const Activity = (React as unknown as {
+      Activity?: React.ComponentType<{ mode: 'visible' | 'hidden'; children: React.ReactNode }>;
+    }).Activity;
+
+    it.skipIf(!Activity)('resumes the spin when a hidden <Activity> becomes visible again', () => {
+      const ActivityComponent = Activity!;
+      const ref = createRef<PrizeWheelRef>();
+      const onSpinEnd = vi.fn();
+      const sectors = makeSectors(6);
+      const ui = (mode: 'visible' | 'hidden') => (
+        <ActivityComponent mode={mode}>
+          <PrizeWheel ref={ref} sectors={sectors} onSpinEnd={onSpinEnd} />
+        </ActivityComponent>
+      );
+      const { container, rerender } = render(ui('visible'));
+
+      act(() => ref.current!.spin(4));
+      act(() => gsap.getTweensOf(getWheel(container)).forEach((tween) => tween.progress(0.4)));
+      const interruptedAt = getRotation(container);
+      expect(interruptedAt).toBeGreaterThan(0);
+      const indicator = container.querySelector('.prize-wheel__indicator')!;
+      gsap.set(indicator, { rotation: -8 }); // interrupted in the middle of a tick
+
+      rerender(ui('hidden'));
+      expect(gsap.getTweensOf(getWheel(container)).filter((tween) => tween.isActive())).toHaveLength(0);
+
+      rerender(ui('visible'));
+      expect(getRotation(container)).toBeCloseTo(interruptedAt, 3);
+      expect(Number(gsap.getProperty(indicator, 'rotation'))).toBe(0);
+      expect(ref.current!.isSpinning).toBe(true);
+
+      finishSpin(container);
+      expect(ref.current!.isSpinning).toBe(false);
+      expect(onSpinEnd).toHaveBeenCalledTimes(1);
+      expect(onSpinEnd).toHaveBeenCalledWith(sectors[3]);
+      expect(landedIndex(container)).toBe(3);
+    });
+
     it('completes on its own in real time', async () => {
       const { spin, onSpinEnd } = setup({ duration: 0.05 });
       spin(1);
       await act(() => new Promise((resolve) => setTimeout(resolve, 400)));
       expect(onSpinEnd).toHaveBeenCalledTimes(1);
     });
+  });
+});
+
+describe('ref', () => {
+  it('accepts a state setter as ref without re-rendering forever', () => {
+    let renders = 0;
+    let wheel: PrizeWheelRef | null = null;
+    const App = () => {
+      const [handle, setHandle] = useState<PrizeWheelRef | null>(null);
+      renders++;
+      wheel = handle;
+      return <PrizeWheel ref={setHandle} sectors={makeSectors(4)} />;
+    };
+    render(<App />);
+    expect(renders).toBe(2);
+    expect(wheel!.isSpinning).toBe(false);
+  });
+
+  it('keeps the same handle, and the handle always uses the latest props', () => {
+    const { container, ref, rerenderWith, onSpinEnd } = setup({ sectors: makeSectors(4) });
+    const handle = ref.current!;
+    const next = makeSectors(10, 'New');
+    rerenderWith({ sectors: next });
+    expect(ref.current).toBe(handle);
+
+    act(() => handle.spin(9));
+    finishSpin(container);
+    expect(onSpinEnd).toHaveBeenCalledWith(next[8]);
+    expect(landedIndex(container)).toBe(8);
+  });
+
+  it('uses the new sectors when the parent spins in the layout effect of the same update', () => {
+    const onSpinEnd = vi.fn();
+    const next = makeSectors(8, 'New');
+    const App = ({ sectors }: { sectors: Sector[] }) => {
+      const ref = useRef<PrizeWheelRef>(null);
+      useLayoutEffect(() => {
+        if (sectors === next) ref.current!.spin(7);
+      }, [sectors]);
+      return <PrizeWheel ref={ref} sectors={sectors} onSpinEnd={onSpinEnd} />;
+    };
+    const { container, rerender } = render(<App sectors={makeSectors(4)} />);
+    rerender(<App sectors={next} />);
+    finishSpin(container);
+    expect(onSpinEnd).toHaveBeenCalledWith(next[6]);
+    expect(landedIndex(container)).toBe(6);
   });
 });
 

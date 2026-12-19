@@ -78,6 +78,10 @@ The wheel group contains an invisible circle of radius 360 so that its bounding 
 centered on `(365, 365)`. GSAP rotates around the bounding box center (`transformOrigin: 50% 50%`),
 so this keeps the rotation centered for every sector count.
 
+Sector coordinates are rounded to four decimals. JavaScript engines return slightly different last
+digits for `Math.sin` / `Math.cos`, and without rounding the server and the browser could render
+different markup, which React reports as a hydration mismatch.
+
 ## Spin Lifecycle
 
 ```
@@ -86,7 +90,7 @@ ref.spin(id?)
   ├─ already spinning, or wheel not mounted? ────► ignored
   │
   ├─ resolve the winner
-  │    id given and found  → that sector
+  │    id given and found  → that sector (exact match first, then compared as text: 3 = "3")
   │    id given, not found → console warning, then weighted random
   │    no id               → selectWinningSector (weighted random)
   │
@@ -108,8 +112,17 @@ ref.spin(id?)
 |-------|------|---------|
 | `isSpinningRef` | ref | Re-entrancy guard and value of `ref.current.isSpinning`. A ref (not state) so it is correct immediately, even for two `spin()` calls in the same tick |
 | `spinningSectors` | state | Sectors the running spin started with. Rendered instead of the `sectors` prop until the spin ends, so the visual result always matches `onSpinEnd` |
-| `callbacksRef` | ref | Latest `onSpinStart` / `onSpinEnd`, so a callback that changes during a spin is still called |
-| `spinTween`, `indicatorTimeline` | refs (hook) | GSAP animations, killed on unmount |
+| `latestRef` | ref | `spin` and `onSpinEnd` of the latest render. The ref handle is created once and reads them from here, so it never uses old props and a callback that changes during a spin is still called. Updated in a layout effect, before the layout effects of the parent |
+| `spinTween`, `indicatorTimeline` | refs (hook) | GSAP animations, killed when the effect is cleaned up |
+| `resumeSpin` | ref (hook) | Continues the running spin from where it was killed. `null` when no spin is running |
+
+The ref handle has a stable identity on purpose. With a new handle on every render, React would call a
+callback ref on every render, and `ref={setWheel}` (a state setter) would be an infinite loop.
+
+React can clean up effects and run them again without unmounting the component: StrictMode does it once
+after mounting (development only), `<Activity>` does it when it hides and shows its children. The
+cleanup has to kill the animations, so when the effect runs again and finds a spin without a tween, it
+calls `resumeSpin`. Otherwise the wheel would stay in the spinning state forever.
 
 The starting rotation of each spin is read from GSAP (`gsap.getProperty(wheel, 'rotation')`) instead
 of being tracked separately, so the calculation always starts from what is on screen.
@@ -203,7 +216,8 @@ The demo is built separately (`vite build --mode demo`) into `docs/` for GitHub 
 
 ## Testing
 
-Tests live in `tests/` and run with Vitest and Testing Library in jsdom:
+Tests live in `tests/` and run with Vitest and Testing Library in jsdom (`ssr.test.tsx` runs in plain
+Node.js):
 
 | File | Covers |
 |------|--------|
@@ -211,7 +225,8 @@ Tests live in `tests/` and run with Vitest and Testing Library in jsdom:
 | `probabilitySelector.test.ts` | Distribution of the weights (seeded random), zero/negative/invalid probabilities, slice boundaries |
 | `indicatorAlgorithm.test.ts` | One tick per peg crossing, compared with a brute-force simulation |
 | `validation.test.ts` | Error messages, warnings, helpers |
-| `PrizeWheel.test.tsx` | Rendering, ref API, callbacks, forced winners, re-entrancy, spinning again from `onSpinEnd`, sector changes during a spin, unmount, StrictMode |
+| `PrizeWheel.test.tsx` | Rendering, ref API, callbacks, forced winners, re-entrancy, spinning again from `onSpinEnd`, sector changes during a spin, unmount, spinning on mount, StrictMode, `<Activity>` |
+| `ssr.test.tsx` | Server rendering without a DOM, identical markup in engines with different `Math.sin` / `Math.cos` results |
 | `package/bundle.test.ts` | The built files: `dist/index.cjs` loaded with `require()` and `dist/index.js` loaded with `import` both render and spin (run with `npm run test:dist` after a build) |
 
 The component tests check where the wheel stopped using only the rendered SVG paths and the final

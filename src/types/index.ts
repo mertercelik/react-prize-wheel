@@ -1,6 +1,7 @@
 export interface Sector {
   /**
-   * Unique identifier of the sector. Used to force a result with `spin(winningSectorId)`.
+   * Unique identifier of the sector. Used to force a result with `spin(winningSectorId)`,
+   * where `3` and `"3"` match each other unless another sector matches exactly.
    */
   id: number | string;
   /**

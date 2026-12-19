@@ -2,8 +2,9 @@ import { gsap } from 'gsap';
 import { ANIMATION_CONFIG, WHEEL_CONSTANTS } from '../config/constants';
 
 export const createIndicatorAnimation = (element: SVGGElement): gsap.core.Timeline => {
-  gsap.set(element, { force3D: true });
-  
+  // Rotation 0: an earlier timeline may have been killed in the middle of a tick.
+  gsap.set(element, { rotation: 0, force3D: true });
+
   return gsap.timeline({ paused: true })
     .to(element, { 
       rotation: ANIMATION_CONFIG.INDICATOR_ROTATION_DOWN, 

@@ -125,9 +125,10 @@ function BackendWheel({ sectors }: { sectors: Sector[] }) {
 }
 ```
 
-Make sure your server returns an `id` that exists in `sectors`. If no sector has the given id, a
-warning is logged and the wheel lands on a random sector instead, which would not match the prize
-your server decided.
+Make sure your server returns an `id` that exists in `sectors`. Numbers and strings match each other
+(`3` finds the sector with id `"3"` and the other way around), and an exact match always wins. If no
+sector has the given id, a warning is logged and the wheel lands on a random sector instead, which
+would not match the prize your server decided.
 
 ## API Reference
 
@@ -219,6 +220,10 @@ interface PrizeWheelRef {
 
 Calls to `spin()` while the wheel is already spinning are ignored.
 
+The ref is set once the wheel is mounted, so you can spin right away from an effect. It keeps the same
+object between renders and always uses the latest props. Callback refs work too, including a state
+setter (`ref={setWheel}`).
+
 ## Behavior Details
 
 - The wheel turns clockwise for a whole number of turns between `minSpins` and `maxSpins`, then
@@ -227,6 +232,8 @@ Calls to `spin()` while the wheel is already spinning are ignored.
 - If `sectors` changes during a spin, the wheel finishes with the sectors it started with. The new
   sectors are shown when it stops.
 - If the component unmounts during a spin, the animation stops and `onSpinEnd` is not called.
+- If React hides the wheel with `<Activity>` during a spin, the spin pauses and continues when the
+  wheel is visible again.
 
 ### Validation
 
@@ -388,7 +395,7 @@ Current versions of Chrome, Edge, Firefox and Safari. The package is compiled to
 
 ## Development
 
-Requires Node.js 22.22 or newer. `.nvmrc` selects the latest LTS release.
+Requires Node.js 22.22.2+, 24.15+ or 26+. `.nvmrc` selects the latest LTS release.
 
 ```bash
 npm install
@@ -417,4 +424,6 @@ Animations are powered by [GSAP](https://gsap.com).
 
 ## License
 
-MIT
+[MIT](./LICENSE) © Mert Ercelik. The notice for the wheel design by Soma Szoboszlai (MIT) is in
+[NOTICE](./NOTICE). GSAP is a separate dependency with its own
+[standard license](https://gsap.com/standard-license).

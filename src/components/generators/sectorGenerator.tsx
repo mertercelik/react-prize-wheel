@@ -15,6 +15,14 @@ const STICK_HEIGHT = 24.33;
 
 const toRadians = (degrees: number) => (degrees * Math.PI) / 180;
 
+/**
+ * JavaScript engines disagree on the last digits of Math.sin / Math.cos. Rounding keeps the markup
+ * identical on the server and in every browser, so hydration does not report a mismatch.
+ * Four decimals, not three: some coordinates are exact at four (258.0425) and would sit right
+ * on a rounding boundary at three.
+ */
+const round = (value: number) => Math.round(value * 10_000) / 10_000;
+
 /** Splits text into lines that fit between the middle circle and the rim. Words are never broken. */
 const wrapText = (text: string, textFontSize: number): string[] => {
   const maxCharsPerLine = Math.floor((WHEEL_RADIUS * 0.4) / (textFontSize * 0.6));
@@ -49,18 +57,18 @@ export const generateSectorPaths = (
     const startAngle = index * degreesPerSector + WHEEL_CONSTANTS.FIRST_SECTOR_START;
     const endAngle = (index + 1) * degreesPerSector + WHEEL_CONSTANTS.FIRST_SECTOR_START;
 
-    const x1 = WHEEL_CENTER + WHEEL_RADIUS * Math.cos(toRadians(startAngle));
-    const y1 = WHEEL_CENTER + WHEEL_RADIUS * Math.sin(toRadians(startAngle));
-    const x2 = WHEEL_CENTER + WHEEL_RADIUS * Math.cos(toRadians(endAngle));
-    const y2 = WHEEL_CENTER + WHEEL_RADIUS * Math.sin(toRadians(endAngle));
+    const x1 = round(WHEEL_CENTER + WHEEL_RADIUS * Math.cos(toRadians(startAngle)));
+    const y1 = round(WHEEL_CENTER + WHEEL_RADIUS * Math.sin(toRadians(startAngle)));
+    const x2 = round(WHEEL_CENTER + WHEEL_RADIUS * Math.cos(toRadians(endAngle)));
+    const y2 = round(WHEEL_CENTER + WHEEL_RADIUS * Math.sin(toRadians(endAngle)));
 
     const largeArc = degreesPerSector > 180 ? 1 : 0;
     const path = `M ${WHEEL_CENTER},${WHEEL_CENTER} L ${x1},${y1} A ${WHEEL_RADIUS},${WHEEL_RADIUS} 0 ${largeArc},1 ${x2},${y2} Z`;
 
     const textAngle = (startAngle + endAngle) / 2;
     const textRadius = WHEEL_RADIUS * TEXT_RADIUS_RATIO;
-    const textX = WHEEL_CENTER + textRadius * Math.cos(toRadians(textAngle));
-    const textY = WHEEL_CENTER + textRadius * Math.sin(toRadians(textAngle));
+    const textX = round(WHEEL_CENTER + textRadius * Math.cos(toRadians(textAngle)));
+    const textY = round(WHEEL_CENTER + textRadius * Math.sin(toRadians(textAngle)));
 
     const sectorColor = wheelColors[index % wheelColors.length];
     const lines = wrapText(sector.text || sector.label, textFontSize);

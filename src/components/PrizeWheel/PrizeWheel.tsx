@@ -4,7 +4,7 @@
  * https://codepen.io/szsoma/pen/bYEXGx
  */
 
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import type { PrizeWheelProps, PrizeWheelRef, Sector } from '../../types';
 import { useWheelAnimation } from '../../hooks/useWheelAnimation';
 import { selectWinningSector } from '../../core/algorithms/probabilitySelector';
@@ -12,6 +12,9 @@ import { DEFAULTS } from '../../core/config/constants';
 import { assertValidProps, getPropWarnings, warnOnce } from '../../core/config/validation';
 import { generateSectorPaths, generateSticks } from '../generators/sectorGenerator';
 import './PrizeWheel.css';
+
+// React 18 logs a warning when useLayoutEffect is rendered on the server.
+const useIsomorphicLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
 const resolveWinningSectorIndex = (
   sectors: readonly Sector[],
@@ -21,7 +24,12 @@ const resolveWinningSectorIndex = (
     return selectWinningSector(sectors);
   }
 
-  const index = sectors.findIndex((sector) => sector.id === winningSectorId);
+  let index = sectors.findIndex((sector) => sector.id === winningSectorId);
+  if (index === -1) {
+    // JSON and form data often turn the id 3 into "3" (or back). Landing on a random sector
+    // because of that would show a different prize than the one the backend decided.
+    index = sectors.findIndex((sector) => String(sector.id) === String(winningSectorId));
+  }
   if (index === -1) {
     console.warn(
       `[PrizeWheel] Sector with id "${winningSectorId}" not found. Falling back to probability-based selection.`,
@@ -67,12 +75,6 @@ export const PrizeWheel = forwardRef<PrizeWheelRef, PrizeWheelProps>((props, ref
   const [spinningSectors, setSpinningSectors] = useState<readonly Sector[] | null>(null);
   const isSpinningRef = useRef(false);
 
-  // Always call the latest callbacks, even if they change during a spin.
-  const callbacksRef = useRef({ onSpinStart, onSpinEnd });
-  useEffect(() => {
-    callbacksRef.current = { onSpinStart, onSpinEnd };
-  });
-
   useEffect(() => {
     getPropWarnings({ sectors, duration, minSpins, maxSpins, wheelColors }).forEach(warnOnce);
   }, [sectors, duration, minSpins, maxSpins, wheelColors]);
@@ -94,22 +96,35 @@ export const PrizeWheel = forwardRef<PrizeWheelRef, PrizeWheelProps>((props, ref
       onComplete: () => {
         isSpinningRef.current = false;
         setSpinningSectors(null);
-        callbacksRef.current.onSpinEnd?.(spinSectors[winningSectorIndex]);
+        latestRef.current.onSpinEnd?.(spinSectors[winningSectorIndex]);
       },
     });
     if (!started) return;
 
     isSpinningRef.current = true;
     setSpinningSectors(spinSectors);
-    callbacksRef.current.onSpinStart?.();
+    onSpinStart?.();
   };
 
-  useImperativeHandle(ref, () => ({
-    spin,
-    get isSpinning() {
-      return isSpinningRef.current;
-    },
-  }));
+  // What the ref handle and a running spin must read from the latest render. A layout effect, so
+  // that it is up to date before the layout effects of the parent, which may call spin().
+  const latestRef = useRef({ spin, onSpinEnd });
+  useIsomorphicLayoutEffect(() => {
+    latestRef.current = { spin, onSpinEnd };
+  });
+
+  // The handle is created once. A new handle on every render would call a callback ref on every
+  // render, which is an infinite loop when the callback sets state: ref={setWheel}.
+  useImperativeHandle(
+    ref,
+    () => ({
+      spin: (winningSectorId) => latestRef.current.spin(winningSectorId),
+      get isSpinning() {
+        return isSpinningRef.current;
+      },
+    }),
+    [],
+  );
 
   const renderedSectors = spinningSectors ?? sectors;
   const colors = wheelColors.length > 0 ? wheelColors : DEFAULTS.wheelColors;
